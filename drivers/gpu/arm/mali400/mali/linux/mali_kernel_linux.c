@@ -32,7 +32,9 @@
 #include <linux/regulator/consumer.h>
 #include <linux/mali/mali_utgard.h>
 #include <linux/pm_runtime.h>
+#ifdef CONFIG_ROCKCHIP_OPP
 #include <soc/rockchip/rockchip_opp_select.h>
+#endif
 
 #include "mali_kernel_common.h"
 #include "mali_session.h"
@@ -232,7 +234,7 @@ static struct of_device_id base_dt_ids[] = {
 	{.compatible = "arm,mali-300"},
     /*-------------------------------------------------------*/
     /* rk_ext : to use dts_for_mali_ko_befor_r5p0-01rel0. */
-	// {.compatible = "arm,mali-400"},
+	{.compatible = "arm,mali-400"},
 	{.compatible = "arm,mali400"},
     /*-------------------------------------------------------*/
 	{.compatible = "arm,mali-450"},
@@ -575,6 +577,9 @@ static int mali_probe(struct platform_device *pdev)
 	} else {
 		/* Get "clk_mali" in the device tree for gpu dvfs */
 		mdev->clock = clk_get(mdev->dev, "clk_mali");
+		/* The mainline device trees name it "core" */
+		if (IS_ERR_OR_NULL(mdev->clock))
+			mdev->clock = clk_get(mdev->dev, "core");
 		if (IS_ERR_OR_NULL(mdev->clock)) {
 			MALI_DEBUG_PRINT(2, ("Continuing without Mali dvfs clock\n"));
 			/* Allow probe to continue without clock. */
@@ -1158,6 +1163,7 @@ static long mali_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 late_initcall_sync(mali_module_init);
 module_exit(mali_module_exit);
 
+MODULE_DESCRIPTION("Arm Mali Utgard (Mali-400/450) GPU driver");
 MODULE_LICENSE(MALI_KERNEL_LINUX_LICENSE);
 MODULE_AUTHOR("ARM Ltd.");
 MODULE_VERSION(SVN_REV_STRING);

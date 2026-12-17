@@ -13,6 +13,7 @@
  * Implementation of the OS abstraction layer for the kernel device driver
  */
 
+#include <linux/version_compat_defs_for_valhall.h>
 #include <linux/timer.h>
 #include <linux/slab.h>
 #include "mali_osk.h"

@@ -34,9 +34,15 @@
 #include <linux/dma-mapping.h>
 #include <linux/pm_runtime.h>
 #include <linux/delay.h>
+#ifdef CONFIG_ROCKCHIP_OPP
 #include <linux/rockchip/cpu.h>
 #include <soc/rockchip/rockchip_ipa.h>
 #include <soc/rockchip/rockchip_opp_select.h>
+#else
+#include <linux/pm_opp.h>
+#define cpu_is_rk3528() of_machine_is_compatible("rockchip,rk3528")
+#define cpu_is_rk3518() of_machine_is_compatible("rockchip,rk3518")
+#endif
 
 #include <linux/mali/mali_utgard.h>
 #include "mali_kernel_common.h"
@@ -507,6 +513,7 @@ static void rk_platform_power_off_gpu(struct device *dev)
 	}
 }
 
+#ifdef CONFIG_ROCKCHIP_OPP
 int rk_platform_init_opp_table(struct mali_device *mdev)
 {
 	return rockchip_init_opp_table(mdev->dev, &mdev->opp_info,
@@ -517,6 +524,18 @@ void rk_platform_uninit_opp_table(struct mali_device *mdev)
 {
 	rockchip_uninit_opp_table(mdev->dev, &mdev->opp_info);
 }
+#else
+/* The OPP table of the GPU node of the mainline device trees */
+int rk_platform_init_opp_table(struct mali_device *mdev)
+{
+	return dev_pm_opp_of_add_table(mdev->dev);
+}
+
+void rk_platform_uninit_opp_table(struct mali_device *mdev)
+{
+	dev_pm_opp_of_remove_table(mdev->dev);
+}
+#endif
 
 #ifdef CONFIG_PM
 static int mali_runtime_suspend(struct device *device)

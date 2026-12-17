@@ -38,6 +38,7 @@
 #include "mali_pm_metrics.h"
 #include "mali_devfreq.h"
 
+#ifdef CONFIG_ROCKCHIP_OPP
 #include <soc/rockchip/rockchip_opp_select.h>
 #include <soc/rockchip/rockchip_system_monitor.h>
 
@@ -46,6 +47,7 @@ static struct monitor_dev_profile mali_mdevp = {
 	.low_temp_adjust = rockchip_monitor_dev_low_temp_adjust,
 	.high_temp_adjust = rockchip_monitor_dev_high_temp_adjust,
 };
+#endif
 
 static struct devfreq_simple_ondemand_data ondemand_data;
 
@@ -296,6 +298,7 @@ int mali_devfreq_init(struct mali_device *mdev)
 		dev_pm_opp_put(opp);
 	mdev->devfreq->last_status.current_frequency = opp_rate;
 
+#ifdef CONFIG_ROCKCHIP_OPP
 	mali_mdevp.data = mdev->devfreq;
 	mali_mdevp.opp_info = &mdev->opp_info;
 	mdev->mdev_info = rockchip_system_monitor_register(mdev->dev,
@@ -304,6 +307,7 @@ int mali_devfreq_init(struct mali_device *mdev)
 		dev_dbg(mdev->dev, "without system monitor\n");
 		mdev->mdev_info = NULL;
 	}
+#endif
 #ifdef CONFIG_DEVFREQ_THERMAL
 	if (of_machine_is_compatible("rockchip,rk3036"))
 		return 0;
@@ -354,7 +358,9 @@ void mali_devfreq_term(struct mali_device *mdev)
 
 	MALI_DEBUG_PRINT(2, ("Term Mali devfreq\n"));
 
+#ifdef CONFIG_ROCKCHIP_OPP
 	rockchip_system_monitor_unregister(mdev->mdev_info);
+#endif
 #ifdef CONFIG_DEVFREQ_THERMAL
 	if (!IS_ERR_OR_NULL(mdev->devfreq_cooling))
 		devfreq_cooling_unregister(mdev->devfreq_cooling);

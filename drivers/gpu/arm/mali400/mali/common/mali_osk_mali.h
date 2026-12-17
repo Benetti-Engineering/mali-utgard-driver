@@ -18,7 +18,9 @@
 
 #include <linux/mali/mali_utgard.h>
 #include <mali_osk.h>
+#ifdef CONFIG_ROCKCHIP_OPP
 #include <soc/rockchip/rockchip_opp_select.h>
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,8 +43,10 @@ struct mali_device {
 	struct devfreq *devfreq;
 	unsigned long current_freq;
 	unsigned long current_voltage;
+#ifdef CONFIG_ROCKCHIP_OPP
 	struct monitor_dev_info *mdev_info;
 	struct rockchip_opp_info opp_info;
+#endif
 #ifdef CONFIG_DEVFREQ_THERMAL
 	struct thermal_cooling_device *devfreq_cooling;
 #endif

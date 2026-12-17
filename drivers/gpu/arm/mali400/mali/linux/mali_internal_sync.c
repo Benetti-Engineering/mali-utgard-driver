@@ -29,6 +29,13 @@
 #include "mali_timeline.h"
 #endif
 
+/* Recent kernels only give access to the fence lock with dma_fence_spinlock() */
+#ifdef MALI_HAVE_DMA_FENCE_SPINLOCK
+#define mali_fence_lock(fence) dma_fence_spinlock(fence)
+#else
+#define mali_fence_lock(fence) ((fence)->lock)
+#endif
+
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 10, 0)
 static const struct dma_fence_ops fence_ops;
 #else
@@ -48,7 +55,7 @@ static struct mali_internal_sync_point *mali_internal_fence_to_sync_pt(struct fe
 static inline struct mali_internal_sync_timeline *mali_internal_sync_pt_to_sync_timeline(struct mali_internal_sync_point *sync_pt)
 {
 	MALI_DEBUG_ASSERT_POINTER(sync_pt);
-	return container_of(sync_pt->base.lock, struct mali_internal_sync_timeline, sync_pt_list_lock);
+	return container_of(mali_fence_lock(&sync_pt->base), struct mali_internal_sync_timeline, sync_pt_list_lock);
 }
 
 static void mali_internal_sync_timeline_free(struct kref *kref_count)
@@ -394,8 +401,13 @@ static int mali_internal_sync_fence_set_fence_array(struct mali_internal_sync_fe
 	array = fence_array_create(num_fences, fences,
 				   fence_context_alloc(1), 1, false);
 #else
+#ifdef MALI_HAVE_FENCE_ARRAY_SIGNAL_ON_ANY
 	array = dma_fence_array_create(num_fences, fences,
 				       dma_fence_context_alloc(1), 1, false);
+#else
+	array = dma_fence_array_create(num_fences, fences,
+				       dma_fence_context_alloc(1), 1);
+#endif
 #endif
 	if (!array){
 		return -ENOMEM;
@@ -678,10 +690,10 @@ static void mali_internal_fence_release(struct fence *fence)
 	parent = mali_internal_sync_pt_to_sync_timeline(sync_pt);
 
 
-	spin_lock_irqsave(fence->lock, flags);
+	spin_lock_irqsave(mali_fence_lock(fence), flags);
 	if (WARN_ON_ONCE(!list_empty(&sync_pt->sync_pt_list)))
 		list_del(&sync_pt->sync_pt_list);
-	spin_unlock_irqrestore(fence->lock, flags);
+	spin_unlock_irqrestore(mali_fence_lock(fence), flags);
 
 	if (parent->ops->free_pt)
 		parent->ops->free_pt(sync_pt);
@@ -741,6 +753,7 @@ static bool mali_internal_fence_enable_signaling(struct fence *fence)
 	return true;
 }
 
+#ifdef MALI_HAVE_FENCE_VALUE_STR
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 10, 0)
 static void mali_internal_fence_value_str(struct dma_fence *fence, char *str, int size)
 #else
@@ -759,6 +772,7 @@ static void mali_internal_fence_value_str(struct fence *fence, char *str, int si
 
 	parent->ops->print_sync_pt(sync_pt);
 }
+#endif
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 10, 0)
 static const struct dma_fence_ops fence_ops = {
@@ -775,6 +789,8 @@ static const struct fence_ops fence_ops = {
 	.wait = fence_default_wait,
 #endif
 	.release = mali_internal_fence_release,
+#ifdef MALI_HAVE_FENCE_VALUE_STR
 	.fence_value_str = mali_internal_fence_value_str,
+#endif
 };
 #endif

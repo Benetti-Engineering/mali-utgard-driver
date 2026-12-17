@@ -110,34 +110,43 @@ static _mali_osk_resource_t mali_osk_resource_bank[MALI_OSK_MAX_RESOURCE_NUMBER]
 	{.description = "Mali_DMA", .base = MALI_OFFSET_DMA,},
 };
 
-static int _mali_osk_get_compatible_name(const char **out_string)
-{
-	struct device_node *node = mali_platform_device->dev.of_node;
-
-	MALI_DEBUG_ASSERT(NULL != node);
-
-	return of_property_read_string(node, "compatible", out_string);
-}
+/*
+ * Interrupt names of the mainline device tree binding (arm,mali-utgard.yaml),
+ * in the order of the first MALI_OSK_RESOURCE_WITH_IRQ_NUMBER elements of
+ * mali_osk_resource_bank.
+ */
+static const char * const mali_osk_mainline_irq_names[MALI_OSK_RESOURCE_WITH_IRQ_NUMBER] = {
+	"gp", "gpmmu",
+	"pp0", "ppmmu0", "pp1", "ppmmu1", "pp2", "ppmmu2", "pp3", "ppmmu3",
+	"pp4", "ppmmu4", "pp5", "ppmmu5", "pp6", "ppmmu6", "pp7", "ppmmu7",
+	"pp", "pmu",
+};
 
 _mali_osk_errcode_t _mali_osk_resource_initialize(void)
 {
 	mali_bool mali_is_450 = MALI_FALSE, mali_is_470 = MALI_FALSE;
 	int i, pp_core_num = 0, l2_core_num = 0;
 	int irq;
-	const char *compatible_name = NULL;
 
-	if (0 == _mali_osk_get_compatible_name(&compatible_name)) {
-		if (0 == strncmp(compatible_name, "arm,mali-450", strlen("arm,mali-450"))) {
-			mali_is_450 = MALI_TRUE;
-			MALI_DEBUG_PRINT(2, ("mali-450 device tree detected."));
-		} else if (0 == strncmp(compatible_name, "arm,mali-470", strlen("arm,mali-470"))) {
-			mali_is_470 = MALI_TRUE;
-			MALI_DEBUG_PRINT(2, ("mali-470 device tree detected."));
-		}
+	/*
+	 * The mainline device trees list a SoC specific compatible first,
+	 * so look for the Arm one in all of them.
+	 */
+	if (of_device_is_compatible(mali_platform_device->dev.of_node, "arm,mali-450")) {
+		mali_is_450 = MALI_TRUE;
+		MALI_DEBUG_PRINT(2, ("mali-450 device tree detected."));
+	} else if (of_device_is_compatible(mali_platform_device->dev.of_node, "arm,mali-470")) {
+		mali_is_470 = MALI_TRUE;
+		MALI_DEBUG_PRINT(2, ("mali-470 device tree detected."));
 	}
 
 	for (i = 0; i < MALI_OSK_RESOURCE_WITH_IRQ_NUMBER; i++) {
-		irq = platform_get_irq_byname(mali_platform_device, mali_osk_resource_bank[i].irq_name);
+		irq = platform_get_irq_byname_optional(mali_platform_device,
+						       mali_osk_resource_bank[i].irq_name);
+		/* Else the interrupt names of the mainline device trees */
+		if (irq < 0)
+			irq = platform_get_irq_byname_optional(mali_platform_device,
+							       mali_osk_mainline_irq_names[i]);
 		if (irq < 0)
 			mali_osk_resource_bank[i].base = MALI_OSK_INVALID_RESOURCE_ADDRESS;
 		else

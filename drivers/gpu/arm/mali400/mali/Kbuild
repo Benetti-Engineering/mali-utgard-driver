@@ -61,6 +61,22 @@ ccflags-y += $(foreach c,$(MALI_EXTMOD_CONFIGS),$(if $(filter y,$($(c))),-D$(c)=
 ccflags-y += -I$(src)/../../../../../include
 endif
 
+# dma-fence API changes, detected from the kernel headers
+ifneq ($(shell grep -s dma_fence_spinlock $(srctree)/include/linux/dma-fence.h),)
+ccflags-y += -DMALI_HAVE_DMA_FENCE_SPINLOCK
+endif
+ifneq ($(shell grep -s fence_value_str $(srctree)/include/linux/dma-fence.h),)
+ccflags-y += -DMALI_HAVE_FENCE_VALUE_STR
+endif
+ifneq ($(shell grep -s signal_on_any $(srctree)/include/linux/dma-fence-array.h),)
+ccflags-y += -DMALI_HAVE_FENCE_ARRAY_SIGNAL_ON_ANY
+endif
+
+# zap_vma_ptes() was renamed to zap_special_vma_range(), detect it
+ifneq ($(shell grep -s zap_special_vma_range $(srctree)/include/linux/mm.h),)
+ccflags-y += -DMALI_HAVE_ZAP_SPECIAL_VMA_RANGE
+endif
+
 # set up defaults if not defined by the user
 TIMESTAMP ?= default
 OS_MEMORY_KERNEL_BUFFER_SIZE_IN_MB ?= 16
@@ -93,14 +109,6 @@ ifneq ($(MALI_PLATFORM),)
 		platform/$(MALI_PLATFORM)/rk.o
 endif
 
-ifeq ($(MALI_PLATFORM_FILES),)
-ifeq ($(CONFIG_ARCH_EXYNOS4),y)
-EXTRA_DEFINES += -DMALI_FAKE_PLATFORM_DEVICE=1
-export MALI_PLATFORM=exynos4
-export MALI_PLATFORM_FILES_BUILDIN = $(notdir $(wildcard $(src)/platform/$(MALI_PLATFORM)/*.c))
-export MALI_PLATFORM_FILES_ADD_PREFIX = $(addprefix platform/$(MALI_PLATFORM)/,$(MALI_PLATFORM_FILES_BUILDIN)) 
-endif
-endif
 
 mali-y += \
 	linux/mali_osk_atomics.o \
