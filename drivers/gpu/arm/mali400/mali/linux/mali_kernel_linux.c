@@ -17,6 +17,7 @@
 #include "../platform/rk/rk_ext.h"
 
 #include <linux/module.h>   /* kernel module definitions */
+#include <linux/reset.h>
 #include <linux/fs.h>       /* file system operations */
 #include <linux/cdev.h>     /* character device definitions */
 #include <linux/mm.h>       /* memory manager definitions */
@@ -508,6 +509,46 @@ static void mali_device_free(struct mali_device *mdev)
 }
 #endif
 
+#if defined(CONFIG_OF) && IS_ENABLED(CONFIG_RESET_CONTROLLER) && \
+	(LINUX_VERSION_CODE >= KERNEL_VERSION(4, 15, 0))
+static void mali_reset_control_assert(void *data)
+{
+	reset_control_assert(data);
+}
+
+/* Some SoCs, such as the Allwinner ones, keep the GPU in reset until its
+ * reset lines, listed by the "resets" property, are deasserted.
+ */
+static int mali_reset_control_init(struct device *dev)
+{
+	struct reset_control *rstc;
+	int err;
+
+	rstc = devm_reset_control_array_get_optional_shared(dev);
+	if (IS_ERR(rstc)) {
+		err = PTR_ERR(rstc);
+		if (err != -EPROBE_DEFER)
+			dev_err(dev, "Failed to get the reset lines (%d)\n", err);
+		return err;
+	}
+	if (!rstc)
+		return 0;
+
+	err = reset_control_deassert(rstc);
+	if (err) {
+		dev_err(dev, "Failed to deassert the reset lines (%d)\n", err);
+		return err;
+	}
+
+	return devm_add_action_or_reset(dev, mali_reset_control_assert, rstc);
+}
+#else
+static int mali_reset_control_init(struct device *dev)
+{
+	return 0;
+}
+#endif
+
 static int mali_probe(struct platform_device *pdev)
 {
 	int err;
@@ -522,6 +563,10 @@ static int mali_probe(struct platform_device *pdev)
 		MALI_PRINT_ERROR(("mali_probe(): The Mali driver is already connected with a Mali device."));
 		return -EEXIST;
 	}
+
+	err = mali_reset_control_init(&pdev->dev);
+	if (err)
+		return err;
 
 	mali_platform_device = pdev;
 

@@ -21,6 +21,8 @@ release r7p0.
 - The mainline device trees are supported: `arm,mali-400` compatible,
   Mali-450 detected from any compatible, lower case interrupt names,
   `core` clock, OPP table of the GPU node.
+- The reset lines of the GPU node (`resets`) are deasserted, as needed
+  by the Allwinner SoCs.
 - Compatibility with Linux 7.3.
 
 The kernel tree layout is kept, to make it easy to compare with and to
