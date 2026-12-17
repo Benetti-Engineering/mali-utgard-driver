@@ -10,8 +10,56 @@
 
 # This file is called by the Linux build system.
 
-# make $(src) as absolute path if it isn't already, by prefixing $(srctree)
-src:=$(if $(patsubst /%,,$(src)),$(srctree)/$(src),$(src))
+# make $(src) as absolute path if it is not already, by prefixing $(srctree) or $(srcroot)
+# depending on Kernel Version (use srctree for < 6.13).
+ifeq ($(shell expr $(VERSION) \>= 6), 1)
+    ifeq ($(VERSION), 6)
+        ifeq ($(shell expr $(PATCHLEVEL) \< 13), 1)
+            src:=$(if $(patsubst /%,,$(src)),$(srctree)/$(src),$(src))
+        else
+            src:=$(if $(patsubst /%,,$(src)),$(realpath $(srcroot))/$(src),$(src))
+        endif
+    else
+        src:=$(if $(patsubst /%,,$(src)),$(realpath $(srcroot))/$(src),$(src))
+    endif
+else
+    src:=$(if $(patsubst /%,,$(src)),$(srctree)/$(src),$(src))
+endif
+
+# Default configuration for out-of-tree builds, where Kconfig is not
+# available. Every option can be overridden from the make command line.
+ifneq ($(KBUILD_EXTMOD),)
+CONFIG_MALI400 ?= m
+CONFIG_MALI450 ?= y
+CONFIG_MALI_DT ?= y
+CONFIG_MALI_DMA_BUF_MAP_ON_ATTACH ?= y
+ifeq ($(CONFIG_PM_DEVFREQ),y)
+CONFIG_MALI_DEVFREQ ?= y
+else
+CONFIG_MALI_DVFS ?= y
+endif
+
+MALI_EXTMOD_CONFIGS := \
+	CONFIG_MALI450 \
+	CONFIG_MALI470 \
+	CONFIG_MALI400_DEBUG \
+	CONFIG_MALI400_PROFILING \
+	CONFIG_MALI400_INTERNAL_PROFILING \
+	CONFIG_MALI400_UMP \
+	CONFIG_MALI_DVFS \
+	CONFIG_MALI_DMA_BUF_MAP_ON_ATTACH \
+	CONFIG_MALI_SHARED_INTERRUPTS \
+	CONFIG_MALI_PMU_PARALLEL_POWER_UP \
+	CONFIG_MALI_DT \
+	CONFIG_MALI_DEVFREQ \
+	CONFIG_MALI_QUIET
+
+ccflags-y += -DCONFIG_MALI400_MODULE=1
+ccflags-y += $(foreach c,$(MALI_EXTMOD_CONFIGS),$(if $(filter y,$($(c))),-D$(c)=1))
+
+# include/linux/version_compat_defs_for_valhall.h of this repository
+ccflags-y += -I$(src)/../../../../../include
+endif
 
 # set up defaults if not defined by the user
 TIMESTAMP ?= default
@@ -196,6 +244,9 @@ ccflags-y += $(call cc-option, -Wno-cast-function-type-strict)
 
 # Get subversion revision number, fall back to only ${MALI_RELEASE_NAME} if no svn info is available
 MALI_RELEASE_NAME=$(shell cat $(src)/.version 2> /dev/null)
+ifeq ($(MALI_RELEASE_NAME),)
+MALI_RELEASE_NAME := r5p0-01rel0
+endif
 
 SVN_INFO = (cd $(src); svn info 2>/dev/null)
 
